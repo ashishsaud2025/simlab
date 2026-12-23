@@ -1,7 +1,5 @@
 const Engine = (() => {
   const registered = [];
-  const NAME_RE = /^[a-z][a-z0-9-]*$/;
-
   const msg = e => (e && e.message) ? e.message : String(e);
 
   function makeRand(s) {
@@ -119,13 +117,255 @@ const Engine = (() => {
     }
   }
 
-  const core = { makeRand, validate, evaluate, initParams, createRun, stepRun, NAME_RE };
+  const core = { makeRand, validate, evaluate, initParams, createRun, stepRun };
+
+  function createPreview(els) {
+    const doc = els.name.ownerDocument;
+    const win = doc.defaultView;
+    const PX = 20;
+
+    let def = null, params = {}, seed = 1, run = null;
+    let error = '', renderErrors = [], timer = null;
+
+    function pause() {
+      if (timer) { win.clearInterval(timer); timer = null; }
+      els.play.textContent = 'Play';
+    }
+
+    function frame() { return run ? run.history[run.at] : null; }
+
+    function restartRun() {
+      run = null;
+      if (!def) { error = ''; render(); return; }
+      const res = core.createRun(def, seed, params);
+      if (res.error) { error = res.error; render(); return; }
+      run = res.run;
+      error = '';
+      render();
+    }
+
+    function advance() {
+      if (!run || error || run.errored) return;
+      const f = frame();
+      if (!f || f.done) { pause(); render(); return; }
+      const res = core.stepRun(run);
+      if (!res.ok) { error = res.error; pause(); }
+      const nf = frame();
+      if (nf && nf.done && timer) pause();
+      render();
+    }
+
+    function buildDefUI() {
+      els.stage.replaceChildren();
+      if (def && typeof def.draw === 'function') {
+        const c = doc.createElement('canvas');
+        c.className = 'main';
+        c.setAttribute('aria-label', 'Main canvas');
+        els.stage.append(c);
+      }
+      if (def && typeof def.drawSide === 'function') {
+        const c = doc.createElement('canvas');
+        c.className = 'side';
+        c.setAttribute('aria-label', 'Side canvas');
+        els.stage.append(c);
+      }
+      els.stage.hidden = !els.stage.childElementCount;
+
+      els.params.replaceChildren();
+      const list = (def && def.params) || [];
+      for (const d of list) {
+        const label = doc.createElement('label');
+        label.className = 'param';
+        const name = doc.createElement('span');
+        name.textContent = d.label;
+        const input = doc.createElement('input');
+        input.type = 'range';
+        input.min = d.min; input.max = d.max; input.step = d.step;
+        input.value = params[d.key];
+        input.setAttribute('aria-label', d.label);
+        const out = doc.createElement('output');
+        out.textContent = input.value;
+        input.addEventListener('input', () => {
+          params[d.key] = +input.value;
+          out.textContent = input.value;
+          pause();
+          restartRun();
+        });
+        label.append(name, input, out);
+        els.params.append(label);
+      }
+      els.params.hidden = !list.length;
+    }
+
+    function drawCanvases(f) {
+      const css = win.getComputedStyle(doc.documentElement);
+      const color = n => css.getPropertyValue('--' + n).trim();
+      const ratio = win.devicePixelRatio || 1;
+      for (const c of els.stage.querySelectorAll('canvas')) {
+        const isMain = c.classList.contains('main');
+        const w = c.clientWidth, h = c.clientHeight;
+        if (!w || !h) continue;
+        const bw = Math.round(w * ratio), bh = Math.round(h * ratio);
+        if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
+        const ctx = c.getContext('2d');
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        const view = {
+          w, h, color,
+          x: v => PX + v * (w - 2 * PX),
+          y: v => h - PX - v * (h - 2 * PX)
+        };
+        try {
+          (isMain ? def.draw : def.drawSide)(f.state, ctx, view, run.params);
+        } catch (e) {
+          renderErrors.push((isMain ? 'draw' : 'drawSide') + ' error: ' + msg(e));
+        }
+      }
+    }
+
+    function drawReadout(f) {
+      els.readout.replaceChildren();
+      if (typeof def.readout !== 'function') { els.readout.hidden = true; return; }
+      let out;
+      try {
+        out = def.readout(f.state, run.params);
+      } catch (e) {
+        renderErrors.push('readout error: ' + msg(e));
+        els.readout.hidden = true;
+        return;
+      }
+      if (out == null) { els.readout.hidden = true; return; }
+      if (!Array.isArray(out)) {
+        renderErrors.push('readout error: readout must return an array of { label, value }.');
+        els.readout.hidden = true;
+        return;
+      }
+      for (const item of out) {
+        if (!item || typeof item !== 'object') continue;
+        const card = doc.createElement('div');
+        card.className = 'stat';
+        const val = doc.createElement('span');
+        val.className = 'stat-value';
+        val.textContent = item.value == null ? '—' : String(item.value);
+        const key = doc.createElement('span');
+        key.className = 'stat-label';
+        key.textContent = item.label == null ? '' : String(item.label);
+        card.append(val, key);
+        els.readout.append(card);
+      }
+      els.readout.hidden = !els.readout.childElementCount;
+    }
+
+    function drawMath(f) {
+      els.math.replaceChildren();
+      if (typeof def.math !== 'function') { els.math.hidden = true; return; }
+      let out;
+      try {
+        out = def.math(f.state, run.params);
+      } catch (e) {
+        renderErrors.push('math error: ' + msg(e));
+        els.math.hidden = true;
+        return;
+      }
+      const lines = (Array.isArray(out) ? out : [out])
+        .filter(x => x != null && String(x).length)
+        .map(String);
+      if (!lines.length) { els.math.hidden = true; return; }
+      for (const line of lines) {
+        const div = doc.createElement('div');
+        div.className = 'math-line';
+        div.textContent = line;
+        els.math.append(div);
+      }
+      els.math.hidden = false;
+    }
+
+    function render() {
+      renderErrors = [];
+      const f = frame();
+
+      if (!f) {
+        els.stage.hidden = true;
+        els.readout.replaceChildren();
+        els.readout.hidden = true;
+        els.math.replaceChildren();
+        els.math.hidden = true;
+        els.note.textContent = '';
+        els.note.hidden = true;
+        els.params.hidden = true;
+        els.count.textContent = '';
+      } else {
+        els.params.hidden = !els.params.childElementCount;
+        els.stage.hidden = !els.stage.childElementCount;
+        drawCanvases(f);
+        drawReadout(f);
+        drawMath(f);
+        els.note.textContent = f.note || '';
+        els.note.hidden = !f.note;
+        els.count.textContent = 'Step ' + run.at;
+      }
+
+      const text = [error, ...renderErrors].filter(Boolean).join(' · ');
+      els.error.textContent = text;
+      els.error.hidden = !text;
+
+      const frozen = !!error;
+      els.back.disabled = !run || frozen || run.at === 0;
+      els.next.disabled = !run || frozen || run.errored;
+      els.play.disabled = !run || frozen || run.errored;
+      els.reset.disabled = !run || frozen;
+      els.seed.disabled = !run || frozen;
+      const want = timer ? 'Pause' : 'Play';
+      if (els.play.textContent !== want) els.play.textContent = want;
+    }
+
+    els.next.addEventListener('click', () => { pause(); advance(); });
+    els.back.addEventListener('click', () => {
+      pause();
+      if (run && run.at > 0) { run.at--; render(); }
+    });
+    els.play.addEventListener('click', () => {
+      if (timer) { pause(); render(); return; }
+      if (!run || error || run.errored) return;
+      const f = frame();
+      if (!f || f.done) return;
+      timer = win.setInterval(advance, 700);
+      render();
+    });
+    els.reset.addEventListener('click', () => { pause(); restartRun(); });
+    els.seed.addEventListener('click', () => { pause(); seed++; restartRun(); });
+    win.addEventListener('resize', render);
+
+    return {
+      load(newDef) {
+        pause();
+        def = newDef;
+        params = core.initParams(def, params);
+        buildDefUI();
+        restartRun();
+      },
+      fail(message) {
+        pause();
+        error = message;
+        render();
+      },
+      clear(message = '') {
+        pause();
+        def = null; run = null; params = {}; error = message || '';
+        buildDefUI();
+        render();
+      },
+      setName(text) { els.name.textContent = text; },
+      pause,
+      render
+    };
+  }
 
   return {
     core,
     registered,
     register(def) { registered.push(def); },
-    createPreview: null
+    createPreview
   };
 })();
 
