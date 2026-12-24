@@ -75,7 +75,7 @@ Engine.register({
 - `view.x(v)`, `view.y(v)`: map `0..1` into the canvas with a 20 px margin. `y` points up.
 - `view.color(name)`: a theme colour (`ink`, `line`, `a`, `b`, `c`, `paper`, `bg`, `muted`).
 
-`sims/gradient.js`, `sims/kmeans.js` and `templates/starter.js` are complete examples.
+`sims/gradient.js`, `sims/kmeans.js`, `sims/version-control.js` and `templates/starter.js` are complete examples.
 
 ## Files
 
@@ -85,7 +85,7 @@ Engine.register({
 | `engine.js` | Sim format, run history, seeded random numbers and preview player. Also exports `Engine.core` for Node. |
 | `editor.js` | Editor, live preview, drafts, Save and New sim. |
 | `index.html`, `style.css` | Page shell and theme. |
-| `sims/` | Sims, including `gradient.js` and `kmeans.js`. |
+| `sims/` | Sims, including `gradient.js`, `kmeans.js` and `version-control.js`. |
 | `templates/starter.js` | Starter for **New sim**. |
 | `vendor/codemirror/` | CodeMirror 5.65.18 (MIT), vendored for offline use. Falls back to a textarea if missing. |
 | `tests/` | Node tests and the headless browser smoke test. |
