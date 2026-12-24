@@ -159,6 +159,8 @@ async function main() {
         mathLines: shown($('math')) ? [...$('math').querySelectorAll('.math-line')].map(e => e.textContent) : [],
         params: shown($('params')) ? $('params').querySelectorAll('input[type=range]').length : 0,
         nextDisabled: $('next').disabled,
+        playDisabled: $('play').disabled,
+        sliderDisabled: [...document.querySelectorAll('#params input[type=range]')].map(i => i.disabled),
         playText: $('play').textContent,
         hasCM: !!cm,
         code: cm ? cm.CodeMirror.getValue() : $('code').value
@@ -335,6 +337,26 @@ async function main() {
   await waitFor(`document.getElementById('sim-name').textContent === 'sims/gradient.js' && document.getElementById('error').hidden && document.getElementById('status').textContent === 'Saved' && document.querySelectorAll('#stage canvas').length === 1`, 'return to gradient');
   s = await snap();
   check(s.canvases[0] === 'main' && s.count === 'Step 0' && s.code.includes('Gradient descent'), 'switching back to a good sim recovers', s);
+
+  console.log('A code error also freezes the sliders; Play is disabled on a finished run');
+  await setCode(`Engine.register({ name: 'Broken', init( {`);
+  await waitFor(`!document.getElementById('error').hidden`, 'error banner on gradient');
+  s = await snap();
+  check(s.params === 1 && JSON.stringify(s.sliderDisabled) === '[true]', 'slider is disabled while the code is broken', s.sliderDisabled);
+  check(s.nextDisabled && s.playDisabled, 'Step and Play are disabled while the code is broken');
+
+  const DONE_SIM = `Engine.register({
+  name: 'Already done',
+  params: [{ key: 'p', label: 'P', min: 0, max: 1, step: 0.1, value: 0.5 }],
+  init() { return { state: {}, note: 'finished', done: true }; },
+  step(s) { return { state: s, note: '' }; }
+});
+`;
+  await setCode(DONE_SIM);
+  await waitFor(`document.getElementById('error').hidden && document.getElementById('note').textContent === 'finished'`, 'done sim loads');
+  s = await snap();
+  check(s.params === 1 && JSON.stringify(s.sliderDisabled) === '[false]', 'slider works again once the code is valid', s.sliderDisabled);
+  check(s.playDisabled === true && s.nextDisabled === false, 'Play is disabled on a run that is already done', { play: s.playDisabled, next: s.nextDisabled });
 }
 
 let failed = false;

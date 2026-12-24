@@ -97,7 +97,8 @@ function createServer({ rootDir = __dirname } = {}) {
     if (typeof body.source !== 'string') return sendJson(res, 400, { error: 'Body needs a string "source".' });
     await fs.mkdir(simsDir, { recursive: true });
     const target = simFile(name);
-    const tmp = path.join(simsDir, `.${name}.${process.pid}.${Date.now()}.tmp`);
+    const salt = Math.random().toString(36).slice(2, 10);
+    const tmp = path.join(simsDir, `.${name}.${process.pid}.${Date.now()}.${salt}.tmp`);
     await fs.writeFile(tmp, body.source, 'utf8');
     try {
       await fs.rename(tmp, target);
@@ -212,7 +213,7 @@ if (require.main === module) {
     process.exit(1);
   });
   server.listen(port, '127.0.0.1', () => {
-    console.log(`SimLab is running at http://127.0.0.1:${port}`);
+    console.log(`SimLab is running at http://127.0.0.1:${server.address().port}`);
     console.log('Open that address in your browser. Press Ctrl+C to stop.');
   });
 }

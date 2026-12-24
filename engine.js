@@ -186,6 +186,7 @@ const Engine = (() => {
         const out = doc.createElement('output');
         out.textContent = input.value;
         input.addEventListener('input', () => {
+          if (error) return;
           params[d.key] = +input.value;
           out.textContent = input.value;
           pause();
@@ -312,9 +313,10 @@ const Engine = (() => {
       const frozen = !!error;
       els.back.disabled = !run || frozen || run.at === 0;
       els.next.disabled = !run || frozen || run.errored;
-      els.play.disabled = !run || frozen || run.errored;
+      els.play.disabled = !run || frozen || run.errored || !!(f && f.done);
       els.reset.disabled = !run || frozen;
       els.seed.disabled = !run || frozen;
+      for (const input of els.params.querySelectorAll('input')) input.disabled = frozen;
       const want = timer ? 'Pause' : 'Play';
       if (els.play.textContent !== want) els.play.textContent = want;
     }
