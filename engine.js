@@ -24,6 +24,7 @@ const Engine = (() => {
     for (const k of ['draw', 'drawSide', 'readout', 'math']) {
       if (def[k] != null && typeof def[k] !== 'function') return `${k} must be a function when provided.`;
     }
+    if (def.animated != null && typeof def.animated !== 'boolean') return 'animated must be true or false when provided.';
     if (def.params != null) {
       if (!Array.isArray(def.params)) return 'params must be an array of slider definitions.';
       const keys = new Set();
@@ -126,6 +127,9 @@ const Engine = (() => {
 
     let def = null, params = {}, seed = 1, run = null;
     let error = '', renderErrors = [], timer = null;
+    let shownRun = null, shownState = null, shownPrev = null, frameStart = 0, rafId = null;
+    const now = () => (win.performance && win.performance.now ? win.performance.now() : Date.now());
+    const still = win.matchMedia ? win.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
     function pause() {
       if (timer) { win.clearInterval(timer); timer = null; }
@@ -133,6 +137,31 @@ const Engine = (() => {
     }
 
     function frame() { return run ? run.history[run.at] : null; }
+
+    function syncMotion() {
+      const f = frame();
+      if (!f) { shownRun = null; shownState = null; shownPrev = null; return; }
+      if (run !== shownRun || f.state !== shownState) {
+        shownPrev = run === shownRun ? shownState : null;
+        shownRun = run;
+        shownState = f.state;
+        frameStart = now();
+      }
+    }
+
+    function motionNow() {
+      return {
+        t: Math.max(0, (now() - frameStart) / 1000),
+        prev: shownPrev,
+        reducedMotion: !!(still && still.matches)
+      };
+    }
+
+    function showErrors() {
+      const text = [error, ...renderErrors].filter(Boolean).join(' · ');
+      els.error.textContent = text;
+      els.error.hidden = !text;
+    }
 
     function restartRun() {
       run = null;
@@ -198,7 +227,7 @@ const Engine = (() => {
       els.params.hidden = !list.length;
     }
 
-    function drawCanvases(f) {
+    function drawCanvases(f, motion) {
       const css = win.getComputedStyle(doc.documentElement);
       const color = n => css.getPropertyValue('--' + n).trim();
       const ratio = win.devicePixelRatio || 1;
@@ -210,6 +239,7 @@ const Engine = (() => {
         if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
         const ctx = c.getContext('2d');
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.save();
         ctx.clearRect(0, 0, w, h);
         const view = {
           w, h, color,
@@ -217,9 +247,11 @@ const Engine = (() => {
           y: v => h - PX - v * (h - 2 * PX)
         };
         try {
-          (isMain ? def.draw : def.drawSide)(f.state, ctx, view, run.params);
+          (isMain ? def.draw : def.drawSide)(f.state, ctx, view, run.params, motion);
         } catch (e) {
           renderErrors.push((isMain ? 'draw' : 'drawSide') + ' error: ' + msg(e));
+        } finally {
+          ctx.restore();
         }
       }
     }
@@ -281,8 +313,25 @@ const Engine = (() => {
       els.math.hidden = false;
     }
 
+    function tick() {
+      rafId = null;
+      const f = frame();
+      if (!def || !def.animated || !f || error) return;
+      renderErrors = [];
+      drawCanvases(f, motionNow());
+      showErrors();
+      schedule();
+    }
+
+    function schedule() {
+      if (rafId || !def || !def.animated || error || !frame()) return;
+      if (still && still.matches) return;
+      rafId = win.requestAnimationFrame(tick);
+    }
+
     function render() {
       renderErrors = [];
+      syncMotion();
       const f = frame();
 
       if (!f) {
@@ -298,7 +347,7 @@ const Engine = (() => {
       } else {
         els.params.hidden = !els.params.childElementCount;
         els.stage.hidden = !els.stage.childElementCount;
-        drawCanvases(f);
+        drawCanvases(f, motionNow());
         drawReadout(f);
         drawMath(f);
         els.note.textContent = f.note || '';
@@ -306,9 +355,7 @@ const Engine = (() => {
         els.count.textContent = 'Step ' + run.at;
       }
 
-      const text = [error, ...renderErrors].filter(Boolean).join(' · ');
-      els.error.textContent = text;
-      els.error.hidden = !text;
+      showErrors();
 
       const frozen = !!error;
       els.back.disabled = !run || frozen || run.at === 0;
@@ -319,6 +366,7 @@ const Engine = (() => {
       for (const input of els.params.querySelectorAll('input')) input.disabled = frozen;
       const want = timer ? 'Pause' : 'Play';
       if (els.play.textContent !== want) els.play.textContent = want;
+      schedule();
     }
 
     els.next.addEventListener('click', () => { pause(); advance(); });
@@ -331,7 +379,7 @@ const Engine = (() => {
       if (!run || error || run.errored) return;
       const f = frame();
       if (!f || f.done) return;
-      timer = win.setInterval(advance, 700);
+      timer = win.setInterval(advance, def.animated ? 1100 : 700);
       render();
     });
     els.reset.addEventListener('click', () => { pause(); restartRun(); });

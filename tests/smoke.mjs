@@ -83,7 +83,7 @@ async function main() {
   for (const f of ['index.html', 'style.css', 'engine.js', 'editor.js']) {
     await fs.copyFile(path.join(ROOT, f), path.join(tmp, f));
   }
-  for (const d of ['sims', 'templates', 'vendor']) {
+  for (const d of ['sims', 'templates', 'vendor', 'lib']) {
     await fs.cp(path.join(ROOT, d), path.join(tmp, d), { recursive: true });
   }
 
@@ -186,7 +186,7 @@ async function main() {
 
   console.log('Loading the lab');
   await cdp.send('Page.navigate', { url: base + '/' });
-  await waitFor(`document.getElementById('sim-name').textContent === 'sims/gradient.js' && !!document.querySelector('.CodeMirror')`, 'first sim to load');
+  await waitFor(`document.getElementById('sim-name').textContent === 'sims/gradient.js' && !!document.querySelector('.CodeMirror') && document.getElementById('status').textContent === 'Saved'`, 'first sim to load');
   let s = await snap();
   check(s.heading === 'sims/gradient.js', 'first sim (alphabetical) opens', s.heading);
   check(s.hasCM, 'CodeMirror editor is active');
@@ -282,7 +282,7 @@ async function main() {
   check((await evaluate(`localStorage.getItem('simlab:draft:smoke-test')`)) === DRAFTED, 'draft is stored in localStorage');
   await cdp.send('Page.reload');
   await sleep(200);
-  await waitFor(`document.getElementById('sim-name').textContent === 'sims/gradient.js' && !!document.querySelector('.CodeMirror')`, 'page reload');
+  await waitFor(`document.getElementById('sim-name').textContent === 'sims/gradient.js' && !!document.querySelector('.CodeMirror') && document.getElementById('status').textContent === 'Saved'`, 'page reload');
   await openSim('smoke-test');
   await waitFor(`document.getElementById('status').textContent === 'Restored unsaved draft' && document.getElementById('sim-name').textContent === 'sims/smoke-test.js'`, 'draft restore');
   s = await snap();
@@ -338,7 +338,37 @@ async function main() {
   s = await snap();
   check(s.canvases[0] === 'main' && s.count === 'Step 0' && s.code.includes('Gradient descent'), 'switching back to a good sim recovers', s);
 
+  console.log('Animated sim: version-control tells its story and animates');
+  await openSim('version-control');
+  await waitFor(`document.getElementById('sim-name').textContent === 'sims/version-control.js' && document.querySelectorAll('#stage canvas').length === 1 && document.getElementById('error').hidden && document.getElementById('count').textContent === 'Step 0'`, 'version-control to load');
+  s = await snap();
+  check(s.canvases.length === 1 && s.canvases[0] === 'main' && s.stats >= 3, 'version-control shows one canvas and its readout cards', { canvases: s.canvases, stats: s.stats });
+  check(s.code.includes("edit('app.js'") && !s.code.includes('getContext'), 'version-control source reads like a story, not canvas code');
+  await click('next');
+  const shotA = await evaluate(`document.querySelector('#stage canvas').toDataURL()`);
+  await sleep(160);
+  const shotB = await evaluate(`document.querySelector('#stage canvas').toDataURL()`);
+  check(shotA !== shotB, 'animated canvas keeps repainting (frames differ over time)');
+  let conflictStep = null, mergeStep = null;
+  for (let i = 2; i <= 20; i++) {
+    await click('next');
+    s = await snap();
+    if (s.error) throw new Error(`version-control step ${i}: ${s.error}`);
+    if (s.count !== 'Step ' + i) throw new Error(`version-control expected Step ${i}, got ${s.count}`);
+    if (s.mathLines.some(l => l.includes('CONFLICT'))) conflictStep = i;
+    if (s.mathLines.some(l => l.includes('merge commit'))) mergeStep = i;
+  }
+  check(conflictStep === 16, 'step 16 pauses on the merge conflict', conflictStep);
+  check(mergeStep === 18, 'step 18 creates the merge commit with two parents', mergeStep);
+  check(s.mathLines.some(l => l.includes('fast-forward')) && s.note.includes('Fast-forward'), 'last step is a fast-forward', { math: s.mathLines, note: s.note });
+  check(s.playDisabled, 'Play locks once the story finishes');
+  await click('next');
+  s = await snap();
+  check(s.count === 'Step 20' && s.error === '', 'Step on a finished story stays on the last frame', { count: s.count, error: s.error });
+
   console.log('A code error also freezes the sliders; Play is disabled on a finished run');
+  await openSim('gradient');
+  await waitFor(`document.getElementById('sim-name').textContent === 'sims/gradient.js' && document.getElementById('error').hidden && document.getElementById('status').textContent === 'Saved' && document.querySelectorAll('#stage canvas').length === 1`, 'back to gradient');
   await setCode(`Engine.register({ name: 'Broken', init( {`);
   await waitFor(`!document.getElementById('error').hidden`, 'error banner on gradient');
   s = await snap();

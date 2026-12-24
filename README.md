@@ -67,7 +67,15 @@ Engine.register({
 });
 ```
 
-### Canvas drawing
+### Animation and canvas
+
+Add `animated: true` to redraw the canvases every frame. `draw` and `drawSide` then receive a fifth argument, `motion`:
+
+- `motion.t`: seconds since this step appeared.
+- `motion.prev`: the previous state, or `null` at step 0 and after Restart.
+- `motion.reducedMotion`: true when the system asks for reduced motion. Draw the settled end state.
+
+Play waits 1.1 s on animated sims.
 
 `ctx` is a 2D canvas context in CSS pixels. `view` provides:
 
@@ -75,7 +83,14 @@ Engine.register({
 - `view.x(v)`, `view.y(v)`: map `0..1` into the canvas with a 20 px margin. `y` points up.
 - `view.color(name)`: a theme colour (`ink`, `line`, `a`, `b`, `c`, `paper`, `bg`, `muted`).
 
-`sims/gradient.js`, `sims/kmeans.js`, `sims/version-control.js` and `templates/starter.js` are complete examples.
+### Drawing helpers
+
+Two optional globals are loaded before `engine.js`:
+
+- **`Kit`** (`lib/kit.js`) draws in a 1000 x 625 design space that scales to the canvas. `Kit.pen(ctx, view, motion)` returns `card`, `circle`, `line`, `arrow`, `curve`, `pill`, `text`, `dotGrid` and `measure`. Motion helpers are `Kit.anim`, `Kit.stagger`, `Kit.breathe` and `Kit.phase`; colour helpers are `Kit.alpha` and `Kit.mix`. All colours come from the page theme, so light and dark both work.
+- **`GitStory`** (`lib/git-story.js`) builds a git story from verbs: `edit`, `stage`, `commit`, `branch`, `switchTo`, `merge`, `resolve`. It models commits, branches and merges, writes the step notes, command lines and readout, and paints the commit graph and working/staging/repository panels. See `sims/version-control.js` for a 20-step example.
+
+A small sim still only needs `Engine.register`. `sims/gradient.js`, `sims/kmeans.js` and `templates/starter.js` are complete examples.
 
 ## Files
 
@@ -85,6 +100,8 @@ Engine.register({
 | `engine.js` | Sim format, run history, seeded random numbers and preview player. Also exports `Engine.core` for Node. |
 | `editor.js` | Editor, live preview, drafts, Save and New sim. |
 | `index.html`, `style.css` | Page shell and theme. |
+| `lib/kit.js` | Drawing and motion helpers. |
+| `lib/git-story.js` | Version-control story model and renderer. |
 | `sims/` | Sims, including `gradient.js`, `kmeans.js` and `version-control.js`. |
 | `templates/starter.js` | Starter for **New sim**. |
 | `vendor/codemirror/` | CodeMirror 5.65.18 (MIT), vendored for offline use. Falls back to a textarea if missing. |
@@ -102,7 +119,7 @@ JSON only, loopback only. Names must match `^[a-z][a-z0-9-]{0,39}$`.
 ## Tests
 
 ```sh
-node --test tests/engine.test.js tests/server.test.js
+node --test tests/engine.test.js tests/git-story.test.js tests/server.test.js
 node tests/smoke.mjs
 ```
 

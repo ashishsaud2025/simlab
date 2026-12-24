@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Engine = require('../engine.js');
+globalThis.Kit = require('../lib/kit.js');
+globalThis.GitStory = require('../lib/git-story.js');
 const { evaluate, validate, initParams, createRun, stepRun, makeRand } = Engine.core;
 
 const COUNTER = `
@@ -45,6 +47,9 @@ test('validate checks shape and optional blocks', () => {
     assert.equal(validate({ ...baseDef(), [k]: () => {} }), null, k);
     assert.ok(validate({ ...baseDef(), [k]: 1 }), k);
   }
+  assert.equal(validate({ ...baseDef(), animated: true }), null);
+  assert.equal(validate({ ...baseDef(), animated: false }), null);
+  assert.ok(validate({ ...baseDef(), animated: 'yes' }));
   assert.equal(validate(baseDef()), null);
 });
 
