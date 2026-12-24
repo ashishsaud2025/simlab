@@ -149,9 +149,12 @@ const Engine = (() => {
       }
     }
 
+    const speedEl = doc.getElementById && doc.getElementById('speed');
+    const speed = () => (speedEl && +speedEl.value) || 1;
+
     function motionNow() {
       return {
-        t: Math.max(0, (now() - frameStart) / 1000),
+        t: Math.max(0, (now() - frameStart) / 1000 * speed()),
         prev: shownPrev,
         reducedMotion: !!(still && still.matches)
       };
@@ -379,8 +382,11 @@ const Engine = (() => {
       if (!run || error || run.errored) return;
       const f = frame();
       if (!f || f.done) return;
-      timer = win.setInterval(advance, def.animated ? 1100 : 700);
+      timer = win.setInterval(advance, (def.animated ? 1100 : 700) / speed());
       render();
+    });
+    if (speedEl) speedEl.addEventListener('change', () => {
+      if (timer) { pause(); els.play.click(); }
     });
     els.reset.addEventListener('click', () => { pause(); restartRun(); });
     els.seed.addEventListener('click', () => { pause(); seed++; restartRun(); });
