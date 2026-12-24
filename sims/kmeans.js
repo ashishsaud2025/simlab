@@ -1,5 +1,6 @@
 Engine.register({
   name: 'K-means clustering',
+  animated: true,
   params: [{ key: 'k', label: 'Clusters (k)', min: 2, max: 3, step: 1, value: 3 }],
 
   init(p, rand) {
@@ -38,16 +39,29 @@ Engine.register({
     return { state: { ...s, centers, phase: 'assign' }, note: 'Move each center to the mean of its points.' };
   },
 
-  draw(s, ctx, v) {
+  draw(s, ctx, v, p, motion) {
     const col = i => v.color(['a', 'b', 'c'][i] || 'line');
-    for (const pt of s.points) {
-      ctx.fillStyle = col(pt.g);
-      ctx.beginPath(); ctx.arc(v.x(pt.x), v.y(pt.y), 4, 0, 7); ctx.fill();
-    }
-    s.centers.forEach((c, i) => {
+    const prev = motion.prev || s;
+    const t = Kit.anim(motion, 0.8, 0, 'inOut');
+    const centers = s.centers.map((c, i) => ({
+      x: v.x(Kit.lerp(prev.centers[i].x, c.x, t)),
+      y: v.y(Kit.lerp(prev.centers[i].y, c.y, t))
+    }));
+    s.points.forEach((pt, i) => {
+      const k = Kit.stagger(motion, i, { gap: 0.008, duration: 0.3 });
+      const color = Kit.mix(col(prev.points[i].g), col(pt.g), k);
+      const x = v.x(pt.x), y = v.y(pt.y), c = centers[pt.g];
+      if (c) {
+        ctx.strokeStyle = Kit.alpha(color, 0.22); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(c.x, c.y); ctx.stroke();
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill();
+    });
+    centers.forEach((c, i) => {
       ctx.fillStyle = col(i); ctx.strokeStyle = v.color('ink'); ctx.lineWidth = 2;
-      ctx.fillRect(v.x(c.x) - 7, v.y(c.y) - 7, 14, 14);
-      ctx.strokeRect(v.x(c.x) - 7, v.y(c.y) - 7, 14, 14);
+      ctx.fillRect(c.x - 8, c.y - 8, 16, 16);
+      ctx.strokeRect(c.x - 8, c.y - 8, 16, 16);
     });
   }
 });
