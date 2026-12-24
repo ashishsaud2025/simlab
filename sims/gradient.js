@@ -4,6 +4,7 @@
 
   Engine.register({
     name: 'Gradient descent',
+    animated: true,
     params: [{ key: 'rate', label: 'Learning rate', min: 0.02, max: 0.36, step: 0.02, value: 0.08 }],
 
     init() {
@@ -21,15 +22,31 @@
       };
     },
 
-    draw(s, ctx, v) {
-      ctx.strokeStyle = v.color('line'); ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let i = 0; i <= 100; i++) ctx.lineTo(v.x(i / 100), v.y(f(i / 100) * .75));
-      ctx.stroke();
-      [...s.trail, s.x].forEach((x, i, all) => {
-        ctx.fillStyle = v.color(i === all.length - 1 ? 'b' : 'a');
-        ctx.beginPath(); ctx.arc(v.x(x), v.y(f(x) * .75), 5, 0, 7); ctx.fill();
+    draw(s, ctx, v, p, motion) {
+      const t = Kit.anim(motion, 0.8, 0, 'inOut');
+      const from = motion.prev ? motion.prev.x : s.x;
+      const x = Kit.lerp(from, s.x, t);
+      const at = u => [v.x(u), v.y(f(u) * .75)];
+      const line = (color, width, a, b, steps) => {
+        ctx.strokeStyle = v.color(color); ctx.lineWidth = width;
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) ctx.lineTo(...at(a + (b - a) * i / steps));
+        ctx.stroke();
+      };
+      const dot = (u, r, color) => {
+        ctx.fillStyle = v.color(color);
+        ctx.beginPath(); ctx.arc(...at(u), r, 0, 7); ctx.fill();
+      };
+      line('line', 2, 0, 1, 100);
+      s.trail.forEach((u, i) => {
+        ctx.globalAlpha = .25 + .6 * (i + 1) / s.trail.length;
+        dot(u, 4, 'a');
       });
+      ctx.globalAlpha = 1;
+      const tan = d => [v.x(x + d), v.y((f(x) + slope(x) * d) * .75)];
+      ctx.strokeStyle = v.color('c'); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(...tan(-.12)); ctx.lineTo(...tan(.12)); ctx.stroke();
+      dot(x, 8, 'b');
     }
   });
 })();
